@@ -1,0 +1,96 @@
+import {
+	TRACKER_PROVIDER_RESPONSE_MAX,
+	type TrackerProviderInputs,
+	type TrackerProviderItem,
+	type TrackerProviderItemSummary,
+} from '@openchamber/sdk';
+
+import { Api, ApiError } from './api.js';
+import { scope } from './filters.js';
+import { type IIssue, issueFields, summary } from './issue.js';
+
+interface IComment {
+	id: string;
+	text: string;
+	author?: { name: string };
+	created: number;
+	deleted?: boolean;
+}
+
+const budget = TRACKER_PROVIDER_RESPONSE_MAX - 2048;
+
+/** Курсор считает исходные задачи, включая пропущенные локальным фильтром. */
+export async function list(api: Api, instance: string, input: TrackerProviderInputs['items.list']):
+	Promise<{ items: TrackerProviderItemSummary[]; hasMore: boolean; cursor: string | null }> {
+	let offset = Number(input.cursor ?? 0);
+	if (!Number.isSafeInteger(offset) || offset < 0) throw new ApiError(400);
+
+	const terms = await scope(api, input.containerId, input.savedFilter);
+	if (input.people === 'me') terms.push('Assignee: me');
+	if (input.people === 'created') terms.push('reporter: me');
+	if (input.state === 'open') terms.push('#Unresolved');
+	if (input.query?.trim()) terms.push(`(${input.query.trim()})`);
+
+	const items: TrackerProviderItemSummary[] = [];
+	let remaining = budget;
+	let hasMore = true;
+
+	// Ограничиваем число запросов при редких статусах в больших проектах.
+	pages: for (let page = 0; page < 4; page++) {
+		const rows = await api.request<IIssue[]>('issues', {
+			fields: issueFields, query: terms.join(' '), $skip: String(offset), $top: '51',
+		});
+		hasMore = rows.length > 50;
+
+		for (const row of rows.slice(0, 50)) {
+			const item = summary(row, instance);
+			if (input.state === 'all' || input.state === 'open' || item.state?.category === input.state) {
+				remaining -= Buffer.byteLength(JSON.stringify(item)) + 1;
+				if (remaining < 0 || items.length === 50) {
+					hasMore = true;
+					break pages;
+				}
+				items.push(item);
+			}
+			offset++;
+		}
+		if (!hasMore || items.length === 50) break;
+	}
+
+	return { items, hasMore, cursor: hasMore ? String(offset) : null };
+}
+
+/** Не путать отсутствующую задачу с ошибкой загрузки комментариев. */
+export async function get(api: Api, instance: string, id: string): Promise<TrackerProviderItem | null> {
+	const path = `issues/${encodeURIComponent(id)}`;
+	const issue = await api.request<IIssue>(path, { fields: `${issueFields},description` })
+		.catch((error: unknown) => {
+			if (error instanceof ApiError && error.status === 404) return null;
+			throw error;
+		});
+	if (!issue) return null;
+
+	const item = { ...summary(issue, instance), description: issue.description?.slice(0, 262144) ?? null };
+	const rows = await api.request<IComment[]>(`${path}/comments`, {
+		fields: 'id,text,author(name),created,deleted', $top: '100',
+	});
+	const comments = [];
+	let remaining = budget - Buffer.byteLength(JSON.stringify(item));
+
+	for (const row of rows) {
+		if (row.deleted) continue;
+
+		const comment = {
+			id: row.id,
+			body: row.text.slice(0, 65536),
+			author: row.author ? { name: row.author.name?.slice(0, 256) ?? null, avatarUrl: null } : null,
+			createdAt: row.created ? new Date(row.created).toISOString() : null,
+		};
+		remaining -= Buffer.byteLength(JSON.stringify(comment)) + 1;
+		if (remaining < 0) break;
+
+		comments.push(comment);
+	}
+
+	return { ...item, comments };
+}

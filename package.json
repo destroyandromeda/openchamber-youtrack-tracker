@@ -1,0 +1,56 @@
+{
+  "name": "openchamber-youtrack-tracker",
+  "version": "1.1.0",
+  "description": "Native YouTrack provider for OpenChamber Desktop with project, sprint and people filters",
+  "license": "MIT",
+  "repository": "github:destroyandromeda/openchamber-youtrack-tracker",
+  "private": true,
+  "type": "module",
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": { "openchamber": ">=2.10.1" },
+    "contributes": {
+      "panel": { "id": "youtrack", "name": "YouTrack", "icon": "task" },
+      "service": { "entry": "service/main.js", "runtime": "host", "provides": ["tracker"] },
+      "tracker": {
+        "wire": 1,
+        "label": "YouTrack",
+        "instances": {
+          "kind": "user",
+          "label": "YouTrack URL",
+          "placeholder": "https://your-team.youtrack.cloud"
+        },
+        "auth": {
+          "token": {
+            "header": "authorization",
+            "scheme": "bearer",
+            "createPath": "/users/me?tab=account-security"
+          }
+        },
+        "capabilities": {
+          "multipleAccounts": true,
+          "stateUpdate": true,
+          "projectMapping": true,
+          "fields": true,
+          "filters": { "people": true, "saved": true },
+          "comments": true,
+          "sessionComments": true
+        },
+        "stateFilters": ["open", "all", "todo", "in-progress", "done", "canceled"],
+        "identifier": "key-number",
+        "urls": { "item": ["/issue/{id}", "/issue/{id}/{segments+}"] }
+      }
+    }
+  },
+  "scripts": {
+    "check": "tsc --strict --skipLibCheck --target es2022 --module nodenext --noEmit src/main.ts",
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --minify --outfile=service/main.js",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@openchamber/sdk": "2.10.1",
+    "@types/node": "22.20.8",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3"
+  }
+}
