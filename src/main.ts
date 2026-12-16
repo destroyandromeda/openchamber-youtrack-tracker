@@ -11,6 +11,7 @@ import { trackerProviderSchemasV1 as schemas } from '@openchamber/sdk/schemas';
 
 import { ApiError } from './api.js';
 import { dispatch } from './dispatch.js';
+import { settings } from './visibility.js';
 
 const port = Number(process.env.OPENCHAMBER_SERVICE_PORT);
 const token = process.env.OPENCHAMBER_SERVICE_TOKEN;
@@ -42,7 +43,9 @@ async function answer(request: TrackerProviderRequest): Promise<string> {
 createServer(async (req, res) => {
 	if (req.headers.authorization !== `Bearer ${token}`) return res.writeHead(401).end();
 	if (req.method === 'GET' && req.url === '/health') return res.writeHead(200).end('ok');
-	if (req.method !== 'POST' || req.url !== TRACKER_PROVIDER_PATH) return res.writeHead(404).end();
+	if (req.method !== 'POST' || (req.url !== TRACKER_PROVIDER_PATH && req.url !== '/projects')) {
+		return res.writeHead(404).end();
+	}
 
 	try {
 		const chunks = [];
@@ -53,12 +56,18 @@ createServer(async (req, res) => {
 			chunks.push(chunk);
 		}
 
-		const request = readTrackerProviderRequest(Buffer.concat(chunks).toString('utf8'));
+		const raw = Buffer.concat(chunks).toString('utf8');
+		if (req.url === '/projects') {
+			const data = await settings(raw);
+			return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(data));
+		}
+		const request = readTrackerProviderRequest(raw);
 		if (!request) return res.writeHead(400).end();
 
 		const body = await answer(request);
 		res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }).end(body);
-	} catch {
+	} catch (error) {
+		if (error instanceof ApiError) return res.writeHead(error.status).end(error.message);
 		res.writeHead(500).end();
 	}
 }).listen(port, [127, 0, 0, 1].join('.'));

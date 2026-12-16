@@ -4,9 +4,11 @@ An unofficial, MIT-licensed native tracker for OpenChamber Desktop 2.10.1+. Sear
 
 **Install:** download `openchamber-youtrack-tracker.zip` from [Releases](https://github.com/destroyandromeda/openchamber-youtrack-tracker/releases/latest) and select it in **Settings → Extensions → Folder, ZIP, or URL**. Connect your server under **Settings → Integrations → Extension accounts → YouTrack** using a permanent token with the YouTrack scope. Use the server origin without `/api`.
 
-**Filters:** choose a project or sprint under **Saved**, then combine it with **Status** and **People** (assigned to me / created by me). To scope a sprint to a project, map your workspace to that project in the integration settings. The picker supports a single Saved choice. Use YouTrack search for additional constraints, e.g. `project: DEV, OPS`.
+**Visible projects:** open the YouTrack extension panel after connecting. Check the account shown, clear all, search by key or name, check the projects you want, then save. Reopen Integrations and the issue picker. Preferences are local to the server and account. All includes future projects; none hides everything. This is a display preference, not an access control.
 
-**Contributing:** with Node.js 22+, run `npm ci`, `npm run check`, `npm run build`, and `npm test`. Include the rebuilt `service/main.js` when changing the service. Tests run locally against a simulated host. Please omit credentials and private instance data from issues and pull requests.
+**Filters:** choose a project or sprint under **Saved**, then combine it with **Status** and **People** (assigned to me / created by me). The picker supports a single Saved choice. Use YouTrack search for additional constraints, e.g. `project: DEV, OPS`.
+
+**Contributing:** with Node.js 22+, run `npm ci`, `npm run check`, `npm run build`, and `npm test`. Include the rebuilt `service/main.js` and `panel/main.js`. Tests run locally against a simulated host. Please omit credentials and private instance data from issues and pull requests.
 
 ## Установка и настройка
 
@@ -18,11 +20,17 @@ An unofficial, MIT-licensed native tracker for OpenChamber Desktop 2.10.1+. Sear
 3. В **Settings → Integrations → Extension accounts → YouTrack** добавьте аккаунт. Укажите адрес, например `https://your-team.youtrack.cloud`, без `/api`, пути, параметров и логина. Вставьте токен без префикса `Bearer` в поле токена и подтвердите подключение. Для другого сервера добавьте ещё один аккаунт.
 4. Выберите проект и найдите задачу по ключу или тексту. Проверьте описание и комментарии. Смена статуса и отправка ответа изменяют задачу в YouTrack. Автоматические комментарии о сессиях включаются отдельно.
 
+## Видимые проекты
+
+Откройте панель расширения **YouTrack**, проверьте сервер и логин. Нажмите **Снять все**, найдите проекты по ключу или названию, поставьте галочки и нажмите **Сохранить**. Откройте Integrations и поиск заново. Панель всегда показывает полный список для повторной настройки.
+
+Выбор хранится в каталоге данных расширения по серверу и ID пользователя. «Выбрать все» включает и будущие проекты. «Снять все» скрывает все проекты, даже если строка поиска заполнена. В Saved остаются спринты досок с выбранными проектами. Видимость не меняет права в YouTrack.
+
 ## Фильтры
 
 - **People** — назначенные мне (`Assignee: me`) или созданные мной (`reporter: me`) задачи.
 - **Saved** — поиск по доступным проектам и неархивным спринтам. Звёздочкой отмечен текущий спринт каждой доски. **All** сбрасывает выбор.
-- **Status** работает совместно с обоими фильтрами. Для одновременного выбора проекта и спринта закрепите проект в настройках интеграции, затем выберите спринт. Явный выбор другого проекта в Saved имеет приоритет над привязкой.
+- **Status** работает совместно с обоими фильтрами. Для одновременного выбора проекта и спринта выберите спринт и укажите `project: DEV` в поиске. В Integrations настройки Default project и Projects by group определяют локальную папку для работы с задачей.
 - В SDK 2.10.1 у Saved один выбор и лимит 100 записей. При переполнении каждому типу отводится до 50 мест плюс незанятые места другого типа. Сервис запрашивает первые 100 досок. Для нескольких проектов используйте поиск `project: DEV, OPS` при снятой привязке.
 
 ## Как это работает

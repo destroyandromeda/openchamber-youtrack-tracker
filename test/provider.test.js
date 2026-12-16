@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -21,6 +23,8 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 	const manifest = await readFile('package.json', 'utf8');
 	assert.equal(parseManifestJson(manifest, { hostVersion: '2.10.1' }).ok, true);
 	const entry = JSON.parse(manifest).openchamber.contributes.service.entry;
+	const dir = await mkdtemp(join(tmpdir(), 'yt-projects-'));
+	t.after(() => rm(dir, { recursive: true, force: true }));
 	const project = { id: '0-1', shortName: 'DEV', name: 'Development' };
 	const states = [{ id: 's1', name: 'Open' }, { id: 's2', name: 'Fixed', isResolved: true }];
 	const issue = {
@@ -30,10 +34,12 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 	const profile = { id: '1-2', login: 'developer', name: 'Developer', avatarUrl: '/avatar' };
 	const sprint = { id: '109-7', name: 'Week 7' };
 	const board = {
-		id: '108-3', name: 'Dev Team', currentSprint: sprint,
+		id: '108-3', name: 'Dev Team', currentSprint: sprint, projects: [project],
 		sprints: [{ id: '109-6', name: 'Week 6', archived: true }, sprint],
 	};
 	let restricted = false;
+	const visibleProjects = [project, { ...project, archived: true }];
+	let instance = 'https://tracker.example.org';
 	const handle = randomUUID();
 	const secret = randomUUID();
 	let failure = 0;
@@ -52,7 +58,7 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 			'/api/agiles/108-3': board,
 			'/api/agiles/108-3/sprints/109-7': sprint,
 			'/api/users/me': profile,
-			'/api/admin/projects': [project, { ...project, archived: true }],
+			'/api/admin/projects': visibleProjects,
 			'/api/admin/projects/0-1': project,
 			'/api/admin/projects/0-1/customFields': [{ field: { name: 'State' }, bundle: { values: states } }],
 			'/api/issues': [issue],
@@ -83,6 +89,7 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 
 	const child = spawn(process.execPath, [entry], {
 		env: {
+			OPENCHAMBER_SERVICE_DATA_DIR: dir,
 			OPENCHAMBER_SERVICE_PORT: String(port),
 			OPENCHAMBER_SERVICE_TOKEN: secret,
 			OPENCHAMBER_HOST_CALLBACK_URL: `http://${local}:${callback}`,
@@ -102,7 +109,7 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 
 	async function call(method, input = {}, expectedError = 0) {
 		const account = method.startsWith('auth.') ? null : { id: profile.id, login: profile.login };
-		const session = { instance: 'https://tracker.example.org', handle, account };
+		const session = { instance, handle, account };
 		const response = await fetch(`${base}/tracker`, {
 			method: 'POST', headers,
 			body: JSON.stringify({ v: 1, provider: 'ext-youtrack', requestId: randomUUID(), method, session, input }),
@@ -148,4 +155,31 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 	assert.equal(last.query.query, '#DEV-1 or #DEV-2');
 	assert.equal(live.items[0].state.name, 'Fixed');
 	assert.equal((await call('comments.create', { identifier: 'DEV-1', body: 'Reply' })).comment.id, 'c2');
+
+	visibleProjects.push({ id: '0-2', name: 'Design', shortName: 'UX' });
+	const open = async () => (await call('items.list', { cursor: 'youtrack:project-settings' })).cursor;
+	const settings = (cursor, selected) => fetch(`${base}/projects`, {
+		method: 'POST', headers, body: JSON.stringify({ cursor, selected }),
+	});
+	const cursor = await open();
+	assert.equal((await settings(cursor, ['unknown'])).status, 400);
+	assert.equal((await settings(cursor, ['0-2'])).status, 200);
+	assert.deepEqual((await call('containers.list')).containers.map((item) => item.id), ['0-2']);
+	assert.deepEqual((await call('filters.list')).filters.map((item) => item.id), ['project:0-2']);
+	assert.equal((await call('items.get', { id: 'DEV-1' })).item, null);
+	assert.deepEqual((await call('items.list', { state: 'all' })).items, []);
+	assert.equal(last.query.query, 'project: {UX}');
+	assert.deepEqual((await call('items.list', { savedFilter: 'project:0-1' })).items, []);
+
+	instance = 'https://another.example.org';
+	assert.equal((await call('containers.list')).containers.length, 2);
+	instance = 'https://tracker.example.org';
+	const saved = await (await settings(await open())).json();
+	assert.deepEqual(saved.selected, ['0-2']);
+	assert.equal(saved.projects.length, 2);
+	assert.equal((await settings(cursor, [])).status, 200);
+	assert.deepEqual((await call('items.list')).items, []);
+	assert.deepEqual((await call('filters.list')).filters, []);
+	assert.equal((await settings(cursor, null)).status, 200);
+	assert.equal((await call('containers.list')).containers.length, 2);
 });

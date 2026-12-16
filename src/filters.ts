@@ -11,6 +11,7 @@ interface ISprint {
 }
 
 interface IBoard {
+	projects?: { id: string }[];
 	id: string;
 	name: string;
 	currentSprint?: { id: string } | null;
@@ -23,7 +24,7 @@ interface IFilter {
 }
 
 /** Only projects visible to this request's YouTrack account. */
-export async function projects(api: Api): Promise<IProject[]> {
+export async function projects(api: Api, selected: string[] | null = null): Promise<IProject[]> {
 	const result: IProject[] = [];
 	for (let skip = 0; result.length < TRACKER_PROVIDER_CONTAINERS_MAX; skip += 100) {
 		const page = await api.request<IProject[]>('admin/projects', {
@@ -33,15 +34,16 @@ export async function projects(api: Api): Promise<IProject[]> {
 		if (page.length < 100) break;
 	}
 
-	return result.slice(0, TRACKER_PROVIDER_CONTAINERS_MAX);
+	return result.slice(0, TRACKER_PROVIDER_CONTAINERS_MAX)
+		.filter(({ id }) => !selected || selected.includes(id));
 }
 
 /** The native Saved menu has one shared budget of 100 entries. */
-export async function filters(api: Api): Promise<IFilter[]> {
+export async function filters(api: Api, selected: string[] | null): Promise<IFilter[]> {
 	const [visible, boards] = await Promise.all([
-		projects(api),
+		projects(api, selected),
 		api.request<IBoard[]>('agiles', {
-			fields: 'id,name,currentSprint(id),sprints(id,name,archived,start)', $top: '100',
+			fields: 'id,name,projects(id),currentSprint(id),sprints(id,name,archived,start)', $top: '100',
 		}).catch((error: unknown) => {
 			if (error instanceof ApiError && [403, 404].includes(error.status)) return [];
 			throw error;
@@ -52,7 +54,9 @@ export async function filters(api: Api): Promise<IFilter[]> {
 		id: `project:${id}`,
 		name: `Project · ${shortName} — ${name}`.slice(0, 256),
 	}));
-	const sprints = boards.flatMap((board) => (board.sprints ?? [])
+	const ids = new Set(visible.map(({ id }) => id));
+	const sprints = boards.filter((board) => !selected || board.projects?.some(({ id }) => ids.has(id)))
+		.flatMap((board) => (board.sprints ?? [])
 		.filter((sprint) => !sprint.archived && sprint.name)
 		.map((sprint) => ({
 			board, sprint, current: board.currentSprint?.id === sprint.id,
@@ -68,13 +72,20 @@ export async function filters(api: Api): Promise<IFilter[]> {
 }
 
 /** Resolve stable IDs under the current handle, never reuse another account's board names. */
-export async function scope(api: Api, mapped: string | null, saved?: string | null): Promise<string[]> {
+export async function scope(api: Api, mapped: string | null, saved: string | null | undefined,
+	selected: string[] | null): Promise<string[] | null> {
 	const terms: string[] = [];
 	const project = saved?.match(/^project:(\d+-\d+)$/);
 	const sprint = saved?.match(/^sprint:(\d+-\d+):(\d+-\d+)$/);
 	if (saved && !project && !sprint) throw new ApiError(400, 'Выберите проект или спринт заново.');
 
 	const projectId = project?.[1] ?? mapped;
+	if (selected && projectId && !selected.includes(projectId)) return null;
+	if (selected && !projectId) {
+		const visible = await projects(api, selected);
+		if (!visible.length) return null;
+		terms.push(`project: ${visible.map(({ shortName }) => `{${shortName}}`).join(', ')}`);
+	}
 	if (projectId) {
 		const { shortName } = await api.request<IProject>(`admin/projects/${projectId}`, {
 			fields: 'shortName',

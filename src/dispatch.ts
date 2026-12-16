@@ -5,6 +5,7 @@ import { filters, projects } from './filters.js';
 import { container, type IIssue, live, liveFields } from './issue.js';
 import { get, list } from './items.js';
 import { projectStates } from './state.js';
+import { accountKey, selection, snapshot } from './visibility.js';
 
 interface IUser {
 	id: string;
@@ -25,6 +26,9 @@ export async function dispatch(request: TrackerProviderRequest, signal: AbortSig
 
 	const { input, session: { instance, handle } } = request;
 	const api = new Api(handle, signal);
+	const account = request.session.account;
+	const key = account ? accountKey(instance, account.id) : null;
+	const selected = key ? await selection(key) : null;
 
 	switch (request.method) {
 		case 'auth.probe': {
@@ -53,14 +57,19 @@ export async function dispatch(request: TrackerProviderRequest, signal: AbortSig
 			return { account: { ...account, avatarUrl: avatar.href } };
 		}
 		case 'containers.list':
-			return { containers: (await projects(api)).map(container) };
+			return { containers: (await projects(api, selected)).map(container) };
 		case 'filters.list':
-			return { filters: await filters(api) };
+			return { filters: await filters(api, selected) };
 		case 'states.list': {
 			const { states } = await projectStates(api, identifier(input.containerId));
 			return { states };
 		}
 		case 'items.list':
+			if (input.cursor === 'youtrack:project-settings' && key && account) {
+				const label = `${account.login || account.id} · ${new URL(instance).host}`;
+				const cursor = snapshot(key, label, await projects(api));
+				return { items: [], cursor, hasMore: true };
+			}
 			return list(api, instance, {
 				state: String(input.state ?? 'open'), priority: 'all',
 				people: input.people === 'me' || input.people === 'created' ? input.people : 'any',
@@ -68,9 +77,9 @@ export async function dispatch(request: TrackerProviderRequest, signal: AbortSig
 				containerId: input.containerId ? identifier(input.containerId) : null,
 				query: typeof input.query === 'string' ? input.query : undefined,
 				cursor: typeof input.cursor === 'string' ? input.cursor : undefined,
-			});
+			}, selected);
 		case 'items.get':
-			return { item: await get(api, instance, identifier(input.id)) };
+			return { item: await get(api, instance, identifier(input.id), selected) };
 		case 'items.liveSummaries': {
 			if (!Array.isArray(input.identifiers) || input.identifiers.length > 50) throw new ApiError(400);
 			const ids = new Set(input.identifiers.map(identifier).map((id) => id.toUpperCase()));

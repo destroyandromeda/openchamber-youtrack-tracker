@@ -20,16 +20,20 @@ interface IComment {
 const budget = TRACKER_PROVIDER_RESPONSE_MAX - 2048;
 
 /** Курсор считает исходные задачи, включая пропущенные локальным фильтром. */
-export async function list(api: Api, instance: string, input: TrackerProviderInputs['items.list']):
+export async function list(api: Api, instance: string, input: TrackerProviderInputs['items.list'], selected: string[] | null):
 	Promise<{ items: TrackerProviderItemSummary[]; hasMore: boolean; cursor: string | null }> {
 	let offset = Number(input.cursor ?? 0);
 	if (!Number.isSafeInteger(offset) || offset < 0) throw new ApiError(400);
 
-	const terms = await scope(api, input.containerId, input.savedFilter);
+	const terms = await scope(api, input.containerId, input.savedFilter, selected);
+	if (!terms) return { items: [], hasMore: false, cursor: null };
 	if (input.people === 'me') terms.push('Assignee: me');
 	if (input.people === 'created') terms.push('reporter: me');
 	if (input.state === 'open') terms.push('#Unresolved');
 	if (input.query?.trim()) terms.push(`(${input.query.trim()})`);
+	// A large selection can exceed the SDK query limit. Still enforce IDs on every row.
+	if (selected && !input.containerId && !input.savedFilter?.startsWith('project:') &&
+		terms.join(' ').length > 2048) terms.shift();
 
 	const items: TrackerProviderItemSummary[] = [];
 	let remaining = budget;
@@ -43,6 +47,10 @@ export async function list(api: Api, instance: string, input: TrackerProviderInp
 		hasMore = rows.length > 50;
 
 		for (const row of rows.slice(0, 50)) {
+			if (selected && !selected.includes(row.project.id)) {
+				offset++;
+				continue;
+			}
 			const item = summary(row, instance);
 			if (input.state === 'all' || input.state === 'open' || item.state?.category === input.state) {
 				remaining -= Buffer.byteLength(JSON.stringify(item)) + 1;
@@ -61,14 +69,15 @@ export async function list(api: Api, instance: string, input: TrackerProviderInp
 }
 
 /** Не путать отсутствующую задачу с ошибкой загрузки комментариев. */
-export async function get(api: Api, instance: string, id: string): Promise<TrackerProviderItem | null> {
+export async function get(api: Api, instance: string, id: string,
+	selected: string[] | null = null): Promise<TrackerProviderItem | null> {
 	const path = `issues/${encodeURIComponent(id)}`;
 	const issue = await api.request<IIssue>(path, { fields: `${issueFields},description` })
 		.catch((error: unknown) => {
 			if (error instanceof ApiError && error.status === 404) return null;
 			throw error;
 		});
-	if (!issue) return null;
+	if (!issue || (selected && !selected.includes(issue.project.id))) return null;
 
 	const item = { ...summary(issue, instance), description: issue.description?.slice(0, 262144) ?? null };
 	const rows = await api.request<IComment[]>(`${path}/comments`, {
