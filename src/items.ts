@@ -8,6 +8,7 @@ import {
 import { Api, ApiError } from './api.js';
 import { scope } from './filters.js';
 import { type IIssue, issueFields, summary } from './issue.js';
+import { type IAttachment, attachmentFields, pictures } from './pictures.js';
 
 interface IComment {
 	id: string;
@@ -18,26 +19,6 @@ interface IComment {
 }
 
 const budget = TRACKER_PROVIDER_RESPONSE_MAX - 2048;
-
-/**
- * YouTrack writes picture links in three shapes: bare file names (![](image.png)),
- * instance-relative paths (/files/…, /youtrack/api/files/…) and absolute URLs. The card
- * renders bare names and relative paths against the OpenChamber origin, so they break.
- * Rewrite both to absolute URLs of the issue's own server; keep width hints such as
- * {width=70%} after the closing parenthesis.
- */
-const PICTURE_LINK = /(!\[[^\]]*\]\()\s*([^\s)]+)\)?(\{width=[^}\s]+\})?/g;
-const ABSOLUTE_URL = /^[a-z][a-z\d+.-]*:\/\//i;
-
-function absolutePictures(body: string, instance: string): string {
-	const origin = new URL(instance).origin;
-
-	return body.replace(PICTURE_LINK, (match, head: string, target: string, width?: string) => {
-		if (ABSOLUTE_URL.test(target)) return match;
-
-		return `${head}${origin}/${target.replace(/^\/+/, '')})${typeof width === 'string' ? width : ''}`;
-	});
-}
 
 /** Курсор считает исходные задачи, включая пропущенные локальным фильтром. */
 export async function list(api: Api, instance: string, input: TrackerProviderInputs['items.list'], selected: string[] | null):
@@ -92,16 +73,19 @@ export async function list(api: Api, instance: string, input: TrackerProviderInp
 export async function get(api: Api, instance: string, id: string,
 	selected: string[] | null = null): Promise<TrackerProviderItem | null> {
 	const path = `issues/${encodeURIComponent(id)}`;
-	const issue = await api.request<IIssue>(path, { fields: `${issueFields},description` })
+	const issue = await api.request<IIssue & { attachments?: IAttachment[] }>(path, {
+		fields: `${issueFields},description,${attachmentFields}`,
+	})
 		.catch((error: unknown) => {
 			if (error instanceof ApiError && error.status === 404) return null;
 			throw error;
 		});
 	if (!issue || (selected && !selected.includes(issue.project.id))) return null;
 
+	const attachments = issue.attachments ?? [];
 	const item = {
 		...summary(issue, instance),
-		description: issue.description ? absolutePictures(issue.description, instance).slice(0, 262144) : null,
+		description: issue.description ? pictures(issue.description, instance, attachments).slice(0, 262144) : null,
 	};
 	const rows = await api.request<IComment[]>(`${path}/comments`, {
 		fields: 'id,text,author(name),created,deleted', $top: '100',
@@ -114,7 +98,7 @@ export async function get(api: Api, instance: string, id: string,
 
 		const comment = {
 			id: row.id,
-			body: absolutePictures(row.text, instance).slice(0, 65536),
+			body: pictures(row.text, instance, attachments, row.id).slice(0, 65536),
 			author: row.author ? { name: row.author.name?.slice(0, 256) ?? null, avatarUrl: null } : null,
 			createdAt: row.created ? new Date(row.created).toISOString() : null,
 		};

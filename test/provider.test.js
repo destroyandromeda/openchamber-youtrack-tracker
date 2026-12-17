@@ -29,7 +29,12 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 	const states = [{ id: 's1', name: 'Open' }, { id: 's2', name: 'Fixed', isResolved: true }];
 	const issue = {
 		idReadable: 'DEV-1', summary: 'Test',
-		description: 'See ![](image.png) and ![](image1.png){width=70%}',
+		description: 'See ![](image.png) and ![Preview](image1.png){width=70%}, ![](missing.png), ![](/files/other.png)',
+		attachments: [
+			{ name: 'image.png', url: '/youtrack/api/files/1-1?sign=example' },
+			{ name: 'image1.png', url: '/youtrack/api/files/1-2?sign=example&v=1' },
+			{ name: 'image.png', url: '/youtrack/api/files/1-3?sign=example', comment: { id: 'c' } },
+		],
 		project,
 		customFields: [{ name: 'State', value: states[0] }, { id: 'f', name: 'Count', value: 0 }],
 	};
@@ -66,7 +71,7 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 			'/api/issues': [issue],
 			'/api/issues/DEV-1': issue,
 			'/api/issues/DEV-1/comments': [{
-				id: 'c', text: 'Hello ![](image2.png){width=841px}', author: profile, created: 1234,
+				id: 'c', text: 'Hello ![](image.png){width=841px}', author: profile, created: 1234,
 			}],
 		};
 		let data = routes[path];
@@ -154,9 +159,11 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 	assert.equal((await call('items.get', { id: 'DEV-2' })).item, null);
 	const card = (await call('items.get', { id: 'DEV-1' })).item;
 	assert.equal(card.description,
-		'See ![](https://tracker.example.org/image.png) ' +
-		'and ![](https://tracker.example.org/image1.png){width=70%}');
-	assert.equal(card.comments[0].body, 'Hello ![](https://tracker.example.org/image2.png){width=841px}');
+		'See ![](<https://tracker.example.org/youtrack/api/files/1-1?sign=example>) and ' +
+		'<img src="https://tracker.example.org/youtrack/api/files/1-2?sign=example&amp;v=1" alt="Preview" width="70%">, ' +
+		'![](missing.png), ![](<https://tracker.example.org/files/other.png>)');
+	assert.equal(card.comments[0].body,
+		'Hello <img src="https://tracker.example.org/youtrack/api/files/1-3?sign=example" alt="" width="841">');
 	const changed = await call('items.updateState', { id: 'DEV-1', stateId: 's2' });
 	assert.equal(changed.item.state.category, 'done');
 	const live = await call('items.liveSummaries', { identifiers: ['DEV-1', 'DEV-2'] });

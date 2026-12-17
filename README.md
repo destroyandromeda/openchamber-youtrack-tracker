@@ -4,6 +4,8 @@ An unofficial, MIT-licensed native tracker for OpenChamber Desktop 2.10.1+. Sear
 
 **Install:** download `openchamber-youtrack-tracker.zip` from [Releases](https://github.com/destroyandromeda/openchamber-youtrack-tracker/releases/latest) and select it in **Settings → Extensions → Folder, ZIP, or URL**. Connect your server under **Settings → Integrations → Extension accounts → YouTrack** using a permanent token with the YouTrack scope. Use the server origin without `/api`.
 
+**Images in issue cards (v1.3.2):** Markdown filenames in descriptions and comments are resolved against that issue's YouTrack attachments. Image width hints such as `{width=70%}` are rendered in the card.
+
 **Visible projects:** open the YouTrack extension panel after connecting. Check the account shown, clear all, search by key or name, check the projects you want, then save. Reopen Integrations and the issue picker. Preferences are local to the server and account. All includes future projects; none hides everything. This is a display preference, not an access control.
 
 **Filters:** choose a project or sprint under **Saved**, then combine it with **Status** and **People** (assigned to me / created by me). The picker supports a single Saved choice. Use YouTrack search for additional constraints, e.g. `project: DEV, OPS`.
