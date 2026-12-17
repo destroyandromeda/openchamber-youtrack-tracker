@@ -8,7 +8,7 @@ import {
 import { Api, ApiError } from './api.js';
 import { scope } from './filters.js';
 import { type IIssue, issueFields, summary } from './issue.js';
-import { type IAttachment, attachmentFields, pictures } from './pictures.js';
+import { type IAttachment, attachmentFields, attachmentLinks, pictures } from './pictures.js';
 
 interface IComment {
 	id: string;
@@ -83,9 +83,10 @@ export async function get(api: Api, instance: string, id: string,
 	if (!issue || (selected && !selected.includes(issue.project.id))) return null;
 
 	const attachments = issue.attachments ?? [];
+	const description = attachmentLinks(pictures(issue.description ?? '', instance, attachments), instance, attachments);
 	const item = {
 		...summary(issue, instance),
-		description: issue.description ? pictures(issue.description, instance, attachments).slice(0, 262144) : null,
+		description: description ? description.slice(0, 262144) : null,
 	};
 	const rows = await api.request<IComment[]>(`${path}/comments`, {
 		fields: 'id,text,author(name),created,deleted', $top: '100',
@@ -98,7 +99,8 @@ export async function get(api: Api, instance: string, id: string,
 
 		const comment = {
 			id: row.id,
-			body: pictures(row.text, instance, attachments, row.id).slice(0, 65536),
+			body: attachmentLinks(pictures(row.text, instance, attachments, row.id), instance, attachments, row.id)
+				.slice(0, 65536),
 			author: row.author ? { name: row.author.name?.slice(0, 256) ?? null, avatarUrl: null } : null,
 			createdAt: row.created ? new Date(row.created).toISOString() : null,
 		};

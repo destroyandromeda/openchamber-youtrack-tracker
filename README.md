@@ -4,7 +4,7 @@ An unofficial, MIT-licensed native tracker for OpenChamber Desktop 2.10.1+. Sear
 
 **Install:** download `openchamber-youtrack-tracker.zip` from [Releases](https://github.com/destroyandromeda/openchamber-youtrack-tracker/releases/latest) and select it in **Settings → Extensions → Folder, ZIP, or URL**. Connect your server under **Settings → Integrations → Extension accounts → YouTrack** using a permanent token with the YouTrack scope. Use the server origin without `/api`.
 
-**Images in issue cards (v1.3.2):** Markdown filenames in descriptions and comments are resolved against that issue's YouTrack attachments. Image width hints such as `{width=70%}` are rendered in the card.
+**Images and attachments in issue cards (v1.3.3):** Markdown filenames in descriptions and comments are resolved against that issue's YouTrack attachments. Image width hints such as `{width=70%}` are rendered in the card. Attached files that are not embedded inline appear in an **Attachments** list at the end of the description or comment with links to their signed YouTrack URLs.
 
 **Visible projects:** open the YouTrack extension panel after connecting. Check the account shown, clear all, search by key or name, check the projects you want, then save. Reopen Integrations and the issue picker. Preferences are local to the server and account. All includes future projects; none hides everything. This is a display preference, not an access control.
 
@@ -40,6 +40,8 @@ An unofficial, MIT-licensed native tracker for OpenChamber Desktop 2.10.1+. Sear
 ## Изображения
 
 Описание и комментарии возвращаются с перезаписанными ссылками на картинки: голые имена файлов (`![](image.png)`) и относительные пути (`/files/…`) становятся абсолютными URL сервера задачи, поэтому карточка показывает изображение вместо значка ошибки. Маркеры ширины вида `{width=70%}` сохраняются. Внешние и абсолютные ссылки не меняются.
+
+Прикреплённые к задаче файлы, которые не встроены в текст как изображения, добавляются в конец описания (для файлов комментария — в конец этого комментария) блоком **Attachments** со ссылками на выданные YouTrack URL. Черновики и удалённые вложения, а также файлы, уже показанные в тексте, в список не попадают.
 
 ## Как это работает
 

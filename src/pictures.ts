@@ -14,9 +14,20 @@ function escapeAttribute(value: string): string {
 	return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function baseUrl(instance: string): URL {
+	return new URL(`${instance.replace(/\/+$/, '')}/`);
+}
+
+function resolve(source: string, base: URL): URL | null {
+	const url = URL.parse(source.startsWith('//') ? `${base.protocol}${source}` : source, base);
+	if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
+
+	return url;
+}
+
 /** Resolve Markdown images against this issue's attachments, using the URL issued by YouTrack. */
 export function pictures(body: string, instance: string, attachments: IAttachment[], commentId?: string): string {
-	const base = new URL(`${instance.replace(/\/+$/, '')}/`);
+	const base = baseUrl(instance);
 
 	return body.replace(picture, (match, alt: string, angled?: string, plain?: string, width?: string) => {
 		const target = angled ?? plain ?? '';
@@ -37,8 +48,8 @@ export function pictures(body: string, instance: string, attachments: IAttachmen
 			source = attachment.url;
 		}
 
-		const url = URL.parse(source.startsWith('//') ? `${base.protocol}${source}` : source, base);
-		if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) return match;
+		const url = resolve(source, base);
+		if (!url) return match;
 
 		if (width) {
 			return `<img src="${escapeAttribute(url.href)}" alt="${escapeAttribute(alt)}" width="${width.replace(/px$/, '')}">`;
@@ -47,4 +58,26 @@ export function pictures(body: string, instance: string, attachments: IAttachmen
 
 		return `![${alt}](<${url.href}>)`;
 	});
+}
+
+/**
+ * Append links to attached files that the card would not show otherwise: pictures embedded
+ * in the description or comment are skipped, and drafts and removed files are ignored.
+ */
+export function attachmentLinks(body: string, instance: string, files: IAttachment[], commentId?: string): string {
+	const base = baseUrl(instance);
+	const links = files
+		.filter((file) => !file.draft && !file.removed && (file.comment?.id ?? undefined) === commentId)
+		.slice(0, 50)
+		.flatMap((file) => {
+			if (!file.url) return [];
+			const url = resolve(file.url, base);
+			if (!url) return [];
+			if (body.includes(url.href) || body.includes(escapeAttribute(url.href))) return [];
+			const name = file.name.replace(/[\r\n]+/g, ' ').replace(/[[\]\\]/g, '\\$&').trim().slice(0, 256) || url.pathname;
+			return [`- [${name}](<${url.href}>)`];
+		});
+	if (!links.length) return body;
+
+	return `${body ? `${body}\n\n` : ''}**Attachments**\n${links.join('\n')}`;
 }

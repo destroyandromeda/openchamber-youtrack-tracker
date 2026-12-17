@@ -33,6 +33,10 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 		attachments: [
 			{ name: 'image.png', url: '/youtrack/api/files/1-1?sign=example' },
 			{ name: 'image1.png', url: '/youtrack/api/files/1-2?sign=example&v=1' },
+			{ name: 'report[1].pdf', url: '/youtrack/api/files/1-4?sign=example', comment: { id: 'c' } },
+			{ name: 'prices.xlsx', url: '/youtrack/api/files/1-5?sign=example' },
+			{ name: 'draft.pdf', url: '/youtrack/api/files/1-6?sign=example', draft: true },
+			{ name: 'removed.pdf', url: '/youtrack/api/files/1-7?sign=example', removed: true },
 			{ name: 'image.png', url: '/youtrack/api/files/1-3?sign=example', comment: { id: 'c' } },
 		],
 		project,
@@ -161,9 +165,13 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 	assert.equal(card.description,
 		'See ![](<https://tracker.example.org/youtrack/api/files/1-1?sign=example>) and ' +
 		'<img src="https://tracker.example.org/youtrack/api/files/1-2?sign=example&amp;v=1" alt="Preview" width="70%">, ' +
-		'![](missing.png), ![](<https://tracker.example.org/files/other.png>)');
+		'![](missing.png), ![](<https://tracker.example.org/files/other.png>)\n\n' +
+		'**Attachments**\n- [prices.xlsx](<https://tracker.example.org/youtrack/api/files/1-5?sign=example>)');
 	assert.equal(card.comments[0].body,
-		'Hello <img src="https://tracker.example.org/youtrack/api/files/1-3?sign=example" alt="" width="841">');
+		'Hello <img src="https://tracker.example.org/youtrack/api/files/1-3?sign=example" alt="" width="841">' +
+		'\n\n**Attachments**\n- [report\\[1\\].pdf](<https://tracker.example.org/youtrack/api/files/1-4?sign=example>)');
+	assert.equal((await call('items.get', { id: 'DEV-1' })).item.description.includes('draft.pdf'), false);
+	assert.equal((await call('items.get', { id: 'DEV-1' })).item.description.includes('removed.pdf'), false);
 	const changed = await call('items.updateState', { id: 'DEV-1', stateId: 's2' });
 	assert.equal(changed.item.state.category, 'done');
 	const live = await call('items.liveSummaries', { identifiers: ['DEV-1', 'DEV-2'] });
