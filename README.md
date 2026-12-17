@@ -8,7 +8,7 @@ An unofficial, MIT-licensed native tracker for OpenChamber Desktop 2.10.1+. Sear
 
 **Filters:** choose a project or sprint under **Saved**, then combine it with **Status** and **People** (assigned to me / created by me). The picker supports a single Saved choice. Use YouTrack search for additional constraints, e.g. `project: DEV, OPS`.
 
-**Pictures:** issue descriptions and comments are returned with YouTrack's instance-relative image links (`/files/…`, `/youtrack/api/files/…`) rewritten to absolute URLs, so the cards render them instead of showing a broken-image icon. Width hints such as `{width=70%}` are preserved.
+**Pictures:** issue descriptions and comments are returned with YouTrack's picture links rewritten to absolute URLs of the issue's own server — bare file names (`![](image.png)`) and instance-relative paths (`/files/…`) alike — so the cards render them instead of showing a broken-image icon. Width hints such as `{width=70%}` are preserved. External and absolute URLs are left untouched.
 
 **Contributing:** with Node.js 22+, run `npm ci`, `npm run check`, `npm run build`, and `npm test`. Include the rebuilt `service/main.js` and `panel/main.js`. Tests run locally against a simulated host. Please omit credentials and private instance data from issues and pull requests.
 
@@ -37,7 +37,7 @@ An unofficial, MIT-licensed native tracker for OpenChamber Desktop 2.10.1+. Sear
 
 ## Изображения
 
-Описание и комментарии возвращаются с перезаписанными ссылками на картинки YouTrack: относительные пути (`/files/…`, `/youtrack/api/files/…`) становятся абсолютными URL этого сервера, поэтому карточка показывает изображение вместо значка ошибки. Маркеры ширины вида `{width=70%}` сохраняются. Абсолютные и внешние ссылки не меняются.
+Описание и комментарии возвращаются с перезаписанными ссылками на картинки: голые имена файлов (`![](image.png)`) и относительные пути (`/files/…`) становятся абсолютными URL сервера задачи, поэтому карточка показывает изображение вместо значка ошибки. Маркеры ширины вида `{width=70%}` сохраняются. Внешние и абсолютные ссылки не меняются.
 
 ## Как это работает
 

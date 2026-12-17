@@ -20,21 +20,22 @@ interface IComment {
 const budget = TRACKER_PROVIDER_RESPONSE_MAX - 2048;
 
 /**
- * YouTrack writes picture links as instance-relative paths (/files/…, /youtrack/api/files/…).
- * The card renders them against the OpenChamber origin, so every picture breaks. Signed
- * URLs work without a token once they are absolute. YouTrack also keeps a width hint
- * inside the link target: ![image.png](/files/1-1){width=70%} — move it outside the URL
- * so the picture renders and keeps its size.
+ * YouTrack writes picture links in three shapes: bare file names (![](image.png)),
+ * instance-relative paths (/files/…, /youtrack/api/files/…) and absolute URLs. The card
+ * renders bare names and relative paths against the OpenChamber origin, so they break.
+ * Rewrite both to absolute URLs of the issue's own server; keep width hints such as
+ * {width=70%} after the closing parenthesis.
  */
-const RELATIVE_PICTURE = /(!\[[^\]]*\]\()\s*(\/(?!\/)[^)\s]*)\)?/g;
-const WIDTH_HINT = /(\{width=[^}\s]+\})/g;
+const PICTURE_LINK = /(!\[[^\]]*\]\()\s*([^\s)]+)\)?(\{width=[^}\s]+\})?/g;
+const ABSOLUTE_URL = /^[a-z][a-z\d+.-]*:\/\//i;
 
 function absolutePictures(body: string, instance: string): string {
 	const origin = new URL(instance).origin;
 
-	return body.replace(RELATIVE_PICTURE, (_, head: string, url: string) => {
-		const width = url.match(WIDTH_HINT)?.[0] ?? '';
-		return `${head}${origin}${url.replace(WIDTH_HINT, '')})${width}`;
+	return body.replace(PICTURE_LINK, (match, head: string, target: string, width?: string) => {
+		if (ABSOLUTE_URL.test(target)) return match;
+
+		return `${head}${origin}/${target.replace(/^\/+/, '')})${typeof width === 'string' ? width : ''}`;
 	});
 }
 
