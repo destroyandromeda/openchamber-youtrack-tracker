@@ -28,7 +28,9 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 	const project = { id: '0-1', shortName: 'DEV', name: 'Development' };
 	const states = [{ id: 's1', name: 'Open' }, { id: 's2', name: 'Fixed', isResolved: true }];
 	const issue = {
-		idReadable: 'DEV-1', summary: 'Test', description: 'Details', project,
+		idReadable: 'DEV-1', summary: 'Test',
+		description: 'See ![shot](/youtrack/api/files/1-1/sign=abc) and ![wide](/files/2-3){width=70%}',
+		project,
 		customFields: [{ name: 'State', value: states[0] }, { id: 'f', name: 'Count', value: 0 }],
 	};
 	const profile = { id: '1-2', login: 'developer', name: 'Developer', avatarUrl: '/avatar' };
@@ -63,7 +65,9 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 			'/api/admin/projects/0-1/customFields': [{ field: { name: 'State' }, bundle: { values: states } }],
 			'/api/issues': [issue],
 			'/api/issues/DEV-1': issue,
-			'/api/issues/DEV-1/comments': [{ id: 'c', text: 'Hello', author: profile, created: 1234 }],
+			'/api/issues/DEV-1/comments': [{
+				id: 'c', text: 'Hello ![pic](/files/4-5)', author: profile, created: 1234,
+			}],
 		};
 		let data = routes[path];
 		if (path === '/api/commands') {
@@ -148,7 +152,11 @@ test('OpenChamber 2.10.1: package, health, ten tracker methods and errors', asyn
 	assert.equal(last.query.query, 'project: {DEV} #Unresolved (Test)');
 	assert.equal(page.items[0].fields[0].value, '0');
 	assert.equal((await call('items.get', { id: 'DEV-2' })).item, null);
-	assert.equal((await call('items.get', { id: 'DEV-1' })).item.comments[0].body, 'Hello');
+	const card = (await call('items.get', { id: 'DEV-1' })).item;
+	assert.equal(card.description,
+		'See ![shot](https://tracker.example.org/youtrack/api/files/1-1/sign=abc) ' +
+		'and ![wide](https://tracker.example.org/files/2-3){width=70%}');
+	assert.equal(card.comments[0].body, 'Hello ![pic](https://tracker.example.org/files/4-5)');
 	const changed = await call('items.updateState', { id: 'DEV-1', stateId: 's2' });
 	assert.equal(changed.item.state.category, 'done');
 	const live = await call('items.liveSummaries', { identifiers: ['DEV-1', 'DEV-2'] });

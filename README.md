@@ -8,6 +8,8 @@ An unofficial, MIT-licensed native tracker for OpenChamber Desktop 2.10.1+. Sear
 
 **Filters:** choose a project or sprint under **Saved**, then combine it with **Status** and **People** (assigned to me / created by me). The picker supports a single Saved choice. Use YouTrack search for additional constraints, e.g. `project: DEV, OPS`.
 
+**Pictures:** issue descriptions and comments are returned with YouTrack's instance-relative image links (`/files/…`, `/youtrack/api/files/…`) rewritten to absolute URLs, so the cards render them instead of showing a broken-image icon. Width hints such as `{width=70%}` are preserved.
+
 **Contributing:** with Node.js 22+, run `npm ci`, `npm run check`, `npm run build`, and `npm test`. Include the rebuilt `service/main.js` and `panel/main.js`. Tests run locally against a simulated host. Please omit credentials and private instance data from issues and pull requests.
 
 ## Установка и настройка
@@ -32,6 +34,10 @@ An unofficial, MIT-licensed native tracker for OpenChamber Desktop 2.10.1+. Sear
 - **Saved** — поиск по доступным проектам и неархивным спринтам. Звёздочкой отмечен текущий спринт каждой доски. **All** сбрасывает выбор.
 - **Status** работает совместно с обоими фильтрами. Для одновременного выбора проекта и спринта выберите спринт и укажите `project: DEV` в поиске. В Integrations настройки Default project и Projects by group определяют локальную папку для работы с задачей.
 - В SDK 2.10.1 у Saved один выбор и лимит 100 записей. При переполнении каждому типу отводится до 50 мест плюс незанятые места другого типа. Сервис запрашивает первые 100 досок. Для нескольких проектов используйте поиск `project: DEV, OPS` при снятой привязке.
+
+## Изображения
+
+Описание и комментарии возвращаются с перезаписанными ссылками на картинки YouTrack: относительные пути (`/files/…`, `/youtrack/api/files/…`) становятся абсолютными URL этого сервера, поэтому карточка показывает изображение вместо значка ошибки. Маркеры ширины вида `{width=70%}` сохраняются. Абсолютные и внешние ссылки не меняются.
 
 ## Как это работает
 

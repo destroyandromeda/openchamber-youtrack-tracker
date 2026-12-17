@@ -19,6 +19,25 @@ interface IComment {
 
 const budget = TRACKER_PROVIDER_RESPONSE_MAX - 2048;
 
+/**
+ * YouTrack writes picture links as instance-relative paths (/files/…, /youtrack/api/files/…).
+ * The card renders them against the OpenChamber origin, so every picture breaks. Signed
+ * URLs work without a token once they are absolute. YouTrack also keeps a width hint
+ * inside the link target: ![image.png](/files/1-1){width=70%} — move it outside the URL
+ * so the picture renders and keeps its size.
+ */
+const RELATIVE_PICTURE = /(!\[[^\]]*\]\()\s*(\/(?!\/)[^)\s]*)\)?/g;
+const WIDTH_HINT = /(\{width=[^}\s]+\})/g;
+
+function absolutePictures(body: string, instance: string): string {
+	const origin = new URL(instance).origin;
+
+	return body.replace(RELATIVE_PICTURE, (_, head: string, url: string) => {
+		const width = url.match(WIDTH_HINT)?.[0] ?? '';
+		return `${head}${origin}${url.replace(WIDTH_HINT, '')})${width}`;
+	});
+}
+
 /** Курсор считает исходные задачи, включая пропущенные локальным фильтром. */
 export async function list(api: Api, instance: string, input: TrackerProviderInputs['items.list'], selected: string[] | null):
 	Promise<{ items: TrackerProviderItemSummary[]; hasMore: boolean; cursor: string | null }> {
@@ -79,7 +98,10 @@ export async function get(api: Api, instance: string, id: string,
 		});
 	if (!issue || (selected && !selected.includes(issue.project.id))) return null;
 
-	const item = { ...summary(issue, instance), description: issue.description?.slice(0, 262144) ?? null };
+	const item = {
+		...summary(issue, instance),
+		description: issue.description ? absolutePictures(issue.description, instance).slice(0, 262144) : null,
+	};
 	const rows = await api.request<IComment[]>(`${path}/comments`, {
 		fields: 'id,text,author(name),created,deleted', $top: '100',
 	});
@@ -91,7 +113,7 @@ export async function get(api: Api, instance: string, id: string,
 
 		const comment = {
 			id: row.id,
-			body: row.text.slice(0, 65536),
+			body: absolutePictures(row.text, instance).slice(0, 65536),
 			author: row.author ? { name: row.author.name?.slice(0, 256) ?? null, avatarUrl: null } : null,
 			createdAt: row.created ? new Date(row.created).toISOString() : null,
 		};
